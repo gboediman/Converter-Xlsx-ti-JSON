@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Konverter CSV ke JSON Sederhana</title>
+    <!-- Tailwind CSS untuk styling modern dan responsif -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen p-4">
+
+    <!-- Container utama aplikasi dengan styling card -->
+    <div class="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-xl text-center">
+        <h1 class="text-3xl font-bold text-gray-800 mb-6">Konverter CSV ke JSON</h1>
+        <p class="text-gray-600 mb-8">
+            Unggah file CSV Anda (walaupun bernama .xlsx) untuk mengubahnya menjadi format JSON yang sederhana.
+        </p>
+        
+        <!-- Area unggah file -->
+        <div class="mb-6">
+            <input 
+                type="file" 
+                id="file-input" 
+                accept=".csv, .xlsx"
+                class="block w-full text-sm text-gray-500
+                       file:mr-4 file:py-2 file:px-4
+                       file:rounded-full file:border-0
+                       file:text-sm file:font-semibold
+                       file:bg-blue-50 file:text-blue-700
+                       hover:file:bg-blue-100"
+            />
+        </div>
+
+        <!-- Tombol konversi dan unduh -->
+        <button 
+            id="convert-button" 
+            class="w-full bg-blue-600 text-white font-bold py-3 px-6 rounded-xl shadow-lg hover:bg-blue-700 transition-colors duration-200 focus:outline-none focus:ring-4 focus:ring-blue-300"
+        >
+            Konversi dan Unduh JSON
+        </button>
+
+        <!-- Area pesan dan pratinjau JSON -->
+        <div id="message-area" class="mt-8 text-center">
+            <!-- Pesan akan ditampilkan di sini -->
+        </div>
+
+        <!-- Tautan pustaka eksternal -->
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+        <script>
+            // Ambil referensi elemen-elemen HTML
+            const fileInput = document.getElementById('file-input');
+            const convertButton = document.getElementById('convert-button');
+            const messageArea = document.getElementById('message-area');
+
+            let uploadedFile = null;
+
+            // Nonaktifkan tombol konversi secara default
+            convertButton.disabled = true;
+            convertButton.classList.add('opacity-50', 'cursor-not-allowed');
+
+            // Event listener untuk saat file dipilih
+            fileInput.addEventListener('change', (event) => {
+                const file = event.target.files[0];
+                if (file) {
+                    uploadedFile = file;
+                    // Aktifkan tombol jika ada file yang dipilih
+                    convertButton.disabled = false;
+                    convertButton.classList.remove('opacity-50', 'cursor-not-allowed');
+                    showMessage('File siap untuk dikonversi.', 'text-green-600');
+                } else {
+                    uploadedFile = null;
+                    // Nonaktifkan tombol jika tidak ada file
+                    convertButton.disabled = true;
+                    convertButton.classList.add('opacity-50', 'cursor-not-allowed');
+                    showMessage('Silakan unggah file .csv atau .xlsx.', 'text-gray-500');
+                }
+            });
+
+            // Event listener untuk tombol konversi
+            convertButton.addEventListener('click', () => {
+                if (!uploadedFile) {
+                    showMessage('Pilih file terlebih dahulu!', 'text-red-600');
+                    return;
+                }
+
+                const reader = new FileReader();
+
+                reader.onload = (e) => {
+                    try {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        const sheetName = workbook.SheetNames[0];
+                        const worksheet = workbook.Sheets[sheetName];
+
+                        // Konversi worksheet ke format JSON mentah dengan header
+                        const jsonData = XLSX.utils.sheet_to_json(worksheet, {
+                            header: 1, 
+                            defval: '' 
+                        });
+
+                        const headers = jsonData[0].map(header => typeof header === 'string' ? header.trim() : header);
+                        const rows = jsonData.slice(1);
+                        
+                        const convertedData = [];
+
+                        rows.forEach(row => {
+                            const rowObject = {};
+                            headers.forEach((header, index) => {
+                                // Menangani duplikasi nama 'class'
+                                if (header === 'class') {
+                                    // Kolom 'class' akan diubah namanya menjadi 'class average'
+                                    // agar tidak ada duplikasi kunci
+                                    const prevHeader = headers[index - 1];
+                                    if (prevHeader && (prevHeader === 'Math' || prevHeader === 'Languages' || prevHeader === 'Science' || prevHeader === 'GP' || prevHeader === 'Mandarin' || prevHeader === 'Art' || prevHeader === 'PE' || prevHeader === 'Digitech')) {
+                                        rowObject[`${prevHeader} class average`] = row[index];
+                                    } else {
+                                        // Nama default jika tidak ada subjek di depannya
+                                        rowObject[`class average ${index}`] = row[index];
+                                    }
+                                } else {
+                                    rowObject[header] = row[index];
+                                }
+                            });
+                            convertedData.push(rowObject);
+                        });
+
+                        // Ubah objek JSON menjadi string dengan format yang rapi
+                        const jsonString = JSON.stringify(convertedData, null, 2);
+                        
+                        // Buat Blob dari string JSON
+                        const blob = new Blob([jsonString], { type: 'application/json' });
+
+                        // Gunakan FileSaver.js untuk mengunduh file
+                        const fileName = uploadedFile.name.replace(/\.xlsx|\.xls|\.csv/i, '') + '.json';
+                        saveAs(blob, fileName);
+
+                        showMessage('Konversi berhasil! File JSON sedang diunduh.', 'text-blue-600');
+                    } catch (error) {
+                        console.error("Kesalahan saat mengonversi file:", error);
+                        showMessage('Terjadi kesalahan saat membaca file. Pastikan file berformat .xlsx atau .csv yang valid.', 'text-red-600');
+                    }
+                };
+
+                reader.onerror = (e) => {
+                    console.error("Kesalahan FileReader:", e);
+                    showMessage('Gagal membaca file.', 'text-red-600');
+                };
+
+                // Baca file sebagai ArrayBuffer
+                reader.readAsArrayBuffer(uploadedFile);
+            });
+
+            // Fungsi utilitas untuk menampilkan pesan
+            function showMessage(message, colorClass) {
+                messageArea.innerHTML = `<p class="mt-4 font-semibold ${colorClass}">${message}</p>`;
+            }
+
+            // Fungsi untuk menampilkan pesan awal
+            showMessage('Silakan unggah file .csv atau .xlsx untuk memulai.', 'text-gray-500');
+
+        </script>
+    </div>
+
+</body>
+</html>
